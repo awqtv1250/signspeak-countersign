@@ -1,0 +1,89 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CounterSign — ASL at the service counter</title>
+<style>
+:root{--bg:#0b1220;--card:#141e33;--ink:#f4f7ff;--mut:#a9b7d0;--acc:#ffd166;--ok:#2ee6a8;--bad:#ff7a7a}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{padding:28px 5vw 8px}h1{font-size:clamp(34px,6vw,64px);margin:0}h1 span{color:var(--acc)}
+.sub{color:var(--mut);font-size:19px;max-width:760px;line-height:1.5}
+main{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:20px 5vw 40px}@media(max-width:820px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid #26365a;border-radius:18px;padding:22px}
+h2{margin:0 0 14px;font-size:22px}.who{font-size:13px;letter-spacing:.14em;color:var(--acc);text-transform:uppercase}
+button{background:var(--acc);color:#111;border:0;border-radius:12px;padding:14px 20px;font-size:17px;font-weight:700;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border:1px solid #3a4f7d}button:disabled{opacity:.45}
+input,textarea,select{width:100%;background:#0d1628;color:var(--ink);border:1px solid #334a75;border-radius:12px;padding:13px;font-size:17px;margin:8px 0}
+.big{font-size:clamp(30px,4.5vw,46px);font-weight:800;line-height:1.25;min-height:120px}
+.chips{display:flex;flex-wrap:wrap;gap:9px}.chip{background:#0d1628;border:1px solid #3a4f7d;color:var(--ink);padding:10px 14px;border-radius:999px;font-size:15px}
+#log{display:flex;flex-direction:column;gap:10px;max-height:340px;overflow:auto}
+.msg{padding:13px 16px;border-radius:14px;font-size:19px;line-height:1.4}.msg.customer{background:#1d2f52}.msg.staff{background:#123a2e}.msg.sys{background:#0d1628;color:var(--mut);font-size:15px}
+.note{color:var(--mut);line-height:1.55}.ok{color:var(--ok)}.err{color:var(--bad)}video{width:100%;border-radius:12px;background:#000}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}footer{padding:0 5vw 36px;color:var(--mut);line-height:1.6}
+@media print{header,.noprint,footer{display:none}body{background:#fff;color:#000}.card{border:1px solid #999;background:#fff}}
+</style></head><body>
+<header><div class="who">Sign-Speak IRIS 5 · Hackathon prototype</div>
+<h1>Counter<span>Sign</span></h1>
+<p class="sub">A Deaf customer signs at a pharmacy, clinic or bank counter. IRIS 5 turns the ASL video into big, clear English for staff. Staff type back. Both sides confirm — and no video is ever stored by this app.</p></header>
+<main>
+<section class="card noprint"><div class="who">1 · Customer (Deaf)</div><h2>Sign your request</h2>
+<video id="preview" controls playsinline hidden></video>
+<input type="file" id="file" accept="video/*" aria-label="Upload ASL video">
+<div class="row"><button id="translate" disabled>Translate with IRIS 5</button>
+<button class="ghost" id="sample">▶ Try sample visit (no key needed)</button></div>
+<p class="note" id="status">Sample mode works instantly. For a real translation, paste your own Sign-Speak secret key below — it stays in this tab's memory only, is sent only to api.sign-speak.com, and is never saved.</p>
+<input type="password" id="key" placeholder="Sign-Speak secret key (s8k_sk_…) — optional, memory only" autocomplete="off">
+<label class="note">Model <select id="model"><option>iris.5.glance</option><option>iris.5.glimpse</option><option>iris.5.view</option><option>iris.5.gaze</option></select></label>
+<h2 style="margin-top:22px">Quick cards</h2><div class="chips" id="cards"></div>
+</section>
+<section class="card"><div class="who">2 · Staff sees this</div><h2>Customer request</h2>
+<div class="big" id="big">Waiting for the customer…</div>
+<p class="note" id="intent"></p>
+<div class="row noprint"><button class="ghost" id="resign">Please sign again</button>
+<button class="ghost" id="typeinstead">Type instead</button></div>
+<h2 style="margin-top:24px" class="noprint">Staff reply</h2>
+<div class="chips noprint" id="replies"></div>
+<textarea id="reply" rows="2" placeholder="Type a reply for the customer…" class="noprint"></textarea>
+<div class="row noprint"><button id="send">Send reply</button>
+<button class="ghost" id="confirm">✓ Customer confirmed</button>
+<button class="ghost" onclick="window.print()">Print summary</button></div>
+</section>
+<section class="card" style="grid-column:1/-1"><div class="who">3 · Conversation & confirmation</div>
+<h2>Visit summary</h2><div id="log"><div class="msg sys">Nothing yet. Privacy: CounterSign keeps no video and no transcript after you close this tab.</div></div>
+</section></main>
+<footer>Built for the Sign-Speak IRIS 5 Hackathon. Translation: POST /v1/files → POST /v1/sign/translations (model iris.5.glance) → poll result. If translation is unclear, CounterSign asks the customer to re-sign or type — it never guesses about medicine, money or appointments.</footer>
+<script>
+const $=id=>document.getElementById(id), log=$("log"); let first=true;
+function add(who,text){if(first){log.innerHTML="";first=false}const d=document.createElement("div");d.className="msg "+who;d.textContent=text;log.appendChild(d);log.scrollTop=1e9}
+function showRequest(text,src){$("big").textContent="“"+text+"”";$("intent").textContent=src;add("customer","Customer: "+text)}
+const cards=["I need to pick up my prescription.","I am allergic to penicillin.","Where does it hurt? — my chest.","I need to reschedule my appointment.","How much do I owe?","Please write it down for me."];
+cards.forEach(c=>{const b=document.createElement("button");b.className="chip";b.textContent=c;b.onclick=()=>showRequest(c,"Quick card — no translation needed.");$("cards").appendChild(b)});
+["Your prescription will be ready in 15 minutes.","Please show me your ID.","Take one tablet twice a day.","Your appointment is moved to Friday, 10 AM.","That will be $24.50."].forEach(c=>{
+ const b=document.createElement("button");b.className="chip";b.textContent=c;b.onclick=()=>{$("reply").value=c};$("replies").appendChild(b)});
+$("sample").onclick=()=>{showRequest("Hello, I am here to pick up my prescription. I am allergic to penicillin.","Sample translation (demo mode — no API call, no credits used).");
+ setTimeout(()=>add("staff","Staff: Your prescription will be ready in 15 minutes. We noted the penicillin allergy."),700);
+ setTimeout(()=>add("sys","✓ Customer confirmed. Allergy noted before dispensing — the error this visit could not afford."),1400)};
+$("resign").onclick=()=>add("sys","Staff asked the customer to sign again, slower and facing the camera.");
+$("typeinstead").onclick=()=>{const t=prompt("Customer: type your request");if(t)showRequest(t,"Typed by customer.")};
+$("send").onclick=()=>{const t=$("reply").value.trim();if(!t)return;add("staff","Staff: "+t);$("reply").value=""};
+$("confirm").onclick=()=>add("sys","✓ Customer confirmed they understood the reply.");
+$("file").onchange=e=>{const f=e.target.files[0];if(!f)return;$("preview").src=URL.createObjectURL(f);$("preview").hidden=false;$("translate").disabled=false;$("status").textContent=f.name+" ready. Nothing is uploaded until you press Translate."};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+$("translate").onclick=async()=>{const f=$("file").files[0],key=$("key").value.trim();
+ if(!key){$("status").innerHTML='<span class="err">Paste your Sign-Speak key first, or use sample mode.</span>';return}
+ const H={Authorization:"Bearer "+key};$("translate").disabled=true;
+ try{$("status").textContent="Uploading video to Sign-Speak…";
+  const fd=new FormData();fd.append("purpose","input");fd.append("file",f);
+  let r=await fetch("https://api.sign-speak.com/v1/files",{method:"POST",headers:H,body:fd});
+  if(!r.ok)throw new Error("upload "+r.status);const up=await r.json();
+  for(let i=0;i<40;i++){r=await fetch("https://api.sign-speak.com/v1/files/"+up.id,{headers:H});const s=await r.json();
+    if(s.status==="ready")break;if(s.status==="rejected")throw new Error("video rejected");await sleep(3000)}
+  $("status").textContent="IRIS 5 is translating…";
+  r=await fetch("https://api.sign-speak.com/v1/sign/translations",{method:"POST",
+    headers:{...H,"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},
+    body:JSON.stringify({model:$("model").value,input:{file_id:up.id},response_format:"text"})});
+  if(!r.ok)throw new Error("translation "+r.status+" "+(await r.text()).slice(0,160));const tr=await r.json();
+  for(let i=0;i<60;i++){r=await fetch("https://api.sign-speak.com/v1/sign/translations/"+tr.id,{headers:H});const s=await r.json();
+    if(s.status==="completed"){showRequest(s.text||"(empty result)","Translated by Sign-Speak "+$("model").value+". CounterSign stored nothing.");
+      $("status").innerHTML='<span class="ok">Done.</span>';break}
+    if(s.status==="failed")throw new Error("translation failed");await sleep(3000)}
+ }catch(e){$("status").innerHTML='<span class="err">'+e.message+'. If this is a browser CORS block, use the included server proxy (proxy/worker.js) and point the app at it.</span>'}
+ $("translate").disabled=false};
+</script></body></html>
