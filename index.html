@@ -78,7 +78,7 @@ $("translate").onclick=async()=>{const f=$("file").files[0],key=$("key").value.t
   $("status").textContent="IRIS 5 is translating…";
   r=await fetch("https://api.sign-speak.com/v1/sign/translations",{method:"POST",
     headers:{...H,"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},
-    body:JSON.stringify({model:$("model").value,input:{file_id:up.id},response_format:"text"})});
+    body:JSON.stringify({model:$("model").value,input:{file_id:up.id},response_format:"json"})});
   if(!r.ok)throw new Error("translation "+r.status+" "+(await r.text()).slice(0,160));const tr=await r.json();
   for(let i=0;i<60;i++){r=await fetch("https://api.sign-speak.com/v1/sign/translations/"+tr.id,{headers:H});const s=await r.json();
     if(s.status==="completed"){showRequest(s.text||"(empty result)","Translated by Sign-Speak "+$("model").value+". CounterSign stored nothing.");
